@@ -124,6 +124,13 @@ h1 .en{font-weight:500;color:var(--accent);letter-spacing:-.2px;margin-left:6px}
 .amt small{display:block;font-weight:500;font-size:11.5px}
 .st-paid{color:var(--good)} .st-part{color:var(--warn)} .st-none{color:var(--muted)}
 .tbd{color:var(--muted);font-weight:500}
+.brk{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums}
+.brk th,.brk td{padding:7px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.brk th:first-child,.brk td:first-child{text-align:left;white-space:normal}
+.brk thead th{border-top:0;font-size:12px;font-weight:500;color:var(--muted);padding-top:0}
+.brk tbody td:first-child{font-weight:700}
+.brk tfoot td{font-weight:700;border-top:1.5px solid var(--ink)}
+.brk .z{color:var(--muted);font-weight:400}
 .empty{text-align:center;color:var(--muted);padding:28px 12px;font-size:14px}
 .fab{position:fixed;right:max(18px,calc(50% - 262px));bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:6;border:0;background:var(--accent);color:var(--on-accent);border-radius:99px;padding:13px 20px;font-weight:700;box-shadow:var(--shadow)}
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:20}
@@ -343,6 +350,7 @@ body.lock{overflow:hidden}
         <div class="stat"><span class="label">미결제 <span id="b-left-n"></span></span><b id="b-left" class="st-part">–</b></div>
         <div class="stat"><span class="label" id="b-budget-l">예산 대비</span><b id="b-budget">–</b></div>
       </div>
+      <table class="brk" id="b-brk"></table>
       <div class="hint" id="b-tbd" style="margin-top:8px"></div>
     </div>
     <div class="filters" id="b-filters">
@@ -769,6 +777,11 @@ function renderCosts(){
       $("b-budget").textContent=diff>=0?man(diff)+" 남음":man(-diff)+" 초과";
       $("b-budget").className=diff>=0?"st-paid":"st-part";
     } else {$("b-budget-l").textContent="예산 대비";$("b-budget").textContent="미설정";$("b-budget").className="tbd"}
+    const catsAll=[...new Set(all.map(c=>c.category||"기타"))].sort((a,b)=>{const i=x=>{const k=CATS.indexOf(x);return k<0?99:k};return i(a)-i(b)});
+    const agg=l=>{const t=l.reduce((s,c)=>s+(c.amount||0),0),p=l.reduce((s,c)=>s+Math.min(c.paid||0,Math.max(c.amount||0,c.paid||0)),0),u=l.filter(isUnpaid).reduce((s,c)=>s+c.amount-(c.paid||0),0);return [t,p,u]};
+    const cell=(v,cls)=>v?`<td class="${cls}">${man(v)}</td>`:'<td class="z">–</td>';
+    const line=(name,l)=>{const [t,p,u]=agg(l);return `<td>${esc(name==="촬영+본식"?"촬영 + 본식":name)}</td>${cell(t,"")}${cell(p,"st-paid")}${cell(u,"st-part")}`};
+    $("b-brk").innerHTML=all.length?`<thead><tr><th>영역</th><th>총액</th><th>결제 완료</th><th>미결제</th></tr></thead><tbody>${catsAll.map(c=>`<tr>${line(c,all.filter(x=>(x.category||"기타")===c))}</tr>`).join("")}</tbody><tfoot><tr>${line("합계",all)}</tr></tfoot>`:"";
     $("b-tbd").textContent=tbd?`금액 미정 ${tbd}개는 총액에 아직 안 들어갔어요`:"";
   }
   const box=$("b-groups");
@@ -781,7 +794,7 @@ function renderCosts(){
   box.innerHTML=cats.map(cat=>{
     const items=list.filter(c=>(c.category||"기타")===cat).sort((a,b)=>(a.order??0)-(b.order??0)||String(a.name).localeCompare(b.name));
     const sum=items.reduce((s,c)=>s+(c.amount||0),0);
-    return `<div class="group"><div class="group-h"><h2>${esc(cat==="촬영+본식"?"촬영 + 본식":cat)}</h2><span>${sum?man(sum):"미정"}</span></div><div class="list">${
+    return `<div class="group"><div class="group-h"><h2>${esc(cat==="촬영+본식"?"촬영 + 본식":cat)}</h2><span>${sum?man(sum):"미정"}${(()=>{const u=items.filter(isUnpaid).reduce((s,c)=>s+c.amount-(c.paid||0),0);return u?` · <b class="st-part">미결제 ${man(u)}</b>`:""})()}</span></div><div class="list">${
       items.map(c=>{const [st,cls]=costStatus(c);return `<div class="row" data-id="${esc(c.id)}">
         <button class="body" data-act="edit-cost"><div class="t">${esc(c.name)}</div><div class="meta">${[c.note?esc(c.note):"",c.paid?"결제 "+man(c.paid):"",isUnpaid(c)?`<span class="st-part">미결제 ${man(c.amount-(c.paid||0))}</span>`:""].filter(Boolean).join(" · ")}</div></button>
         <button class="amt amt-btn" data-act="edit-cost" aria-label="${esc(c.name)} 금액 수정">${c.amount>0?man(c.amount):'<span class="tbd">금액 입력</span>'}<small class="${cls}">${st}</small></button>${S.canWrite?`<button class="edit-ic" data-act="edit-cost" aria-label="${esc(c.name)} 수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16h3l8.5-8.5-3-3L4 13z"/><path d="M11 6l3 3"/></svg></button><button class="del" data-act="del-cost" aria-label="${esc(c.name)} 삭제">×</button>`:""}</div>`}).join("")
