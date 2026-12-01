@@ -86,7 +86,7 @@ h1{font-family:var(--f-display);font-size:24px;font-weight:800;margin:0;letter-s
 h1 .en{font-weight:500;color:var(--accent);letter-spacing:-.2px;margin-left:6px}
 .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--surface);border-top:1px solid var(--line);padding:6px max(16px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-.nav-in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}
+.nav-in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
 .nav button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;color:var(--muted);font-size:11.5px;font-weight:500;letter-spacing:.02em}
 .nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .nav button[aria-selected="true"]{color:var(--accent);font-weight:700}
@@ -363,9 +363,6 @@ body.lock{overflow:hidden}
   <button id="tab-checklist" role="tab" aria-selected="true" data-tab="checklist" type="button">
     <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="6" y="5" width="16" height="19" rx="2.5"/><path d="M11 5V3.8h6V5"/><path d="M10 11.5l1.6 1.6 3-3"/><path d="M17 12h2"/><path d="M10 18l1.6 1.6 3-3"/><path d="M17 18.5h2"/></svg>
     할 일</button>
-  <button id="tab-halls" role="tab" aria-selected="false" data-tab="halls" type="button">
-    <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 24h20"/><path d="M6 24V12.5L14 6l8 6.5V24"/><path d="M11 24v-5a3 3 0 0 1 6 0v5"/><path d="M14 6V3"/><path d="M12.8 3h2.4"/><circle cx="14" cy="12.5" r="1.6"/></svg>
-    웨딩홀</button>
   <button id="tab-shoot" role="tab" aria-selected="false" data-tab="shoot" type="button">
     <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10.5A2.5 2.5 0 0 1 6.5 8h3l1.8-2.5h5.4L18.5 8h3a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 21.5 23h-15A2.5 2.5 0 0 1 4 20.5z"/><circle cx="14" cy="15" r="4.2"/><path d="M20.5 11.2h.01"/></svg>
     촬영</button>
@@ -432,7 +429,7 @@ function setTab(t){
   window.scrollTo(0,0);
 }
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
-const TABS=["checklist","halls","shoot","budget","spend","memo"];
+const TABS=["checklist","shoot","budget","spend","memo"]; // 웨딩홀은 결정돼서 탭을 뺐어요 (데이터는 그대로 남아 있어요)
 window.addEventListener("hashchange",()=>{const h=location.hash.slice(1); if(TABS.includes(h)) setTab(h);});
 
 $("ck-filters").addEventListener("click",e=>{
@@ -1154,7 +1151,7 @@ function setReadOnly(){S.canWrite=false;$("fab").hidden=true;$("budget-btn").hid
   if(cw===false) setReadOnly();
   db.collection("tasks").onSnapshot(s=>{S.tasks=s.docs.map(d=>{const t={id:d.id,...d.data()};if(WHO_OLD[t.who]) t.who=WHO_OLD[t.who];return t});S.loaded.t=true;renderTasks()},()=>showNotice("할 일 목록을 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("costs").onSnapshot(s=>{S.costs=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.c=true;renderCosts()},()=>showNotice("비용 목록을 불러오지 못했어요. 새로고침해 주세요."));
-  db.collection("halls").onSnapshot(s=>{S.halls=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.h=true;renderHalls()},()=>showNotice("웨딩홀 비교를 불러오지 못했어요. 새로고침해 주세요."));
+  if(0) db.collection("halls").onSnapshot(s=>{S.halls=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.h=true;renderHalls()},()=>showNotice("웨딩홀 비교를 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("vendors").onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.vendors=m;S.loaded.v=true;renderVendors()},()=>showNotice("업체 목록을 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("notes").onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.n=true;renderNotes()},()=>showNotice("메모를 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("events").onSnapshot(s=>{S.events=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.e=true;renderDday();if(!$("sheet").hidden&&$("cal-body")) renderCal()},()=>showNotice("일정을 불러오지 못했어요. 새로고침해 주세요."));
