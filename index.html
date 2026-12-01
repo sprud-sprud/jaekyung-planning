@@ -1133,6 +1133,19 @@ $("undo-x").addEventListener("click",hideUndo);
 function showNotice(msg){$("notice").textContent=msg;$("notice").hidden=!msg}
 function setReadOnly(){S.canWrite=false;$("fab").hidden=true;$("budget-btn").hidden=true;showNotice("보기 전용이에요. 체크와 수정은 편집 권한이 있어야 해요.");renderTasks();renderCosts();renderHalls();renderVendors();renderSpends();renderDday();renderNotes()}
 
+/* ---------- 새 버전 자동 반영: 폰이 옛 페이지를 캐시에 들고 있으면 새로 받아서 다시 열어요 ---------- */
+(function(){
+  const check=async()=>{
+    try{
+      if(Date.now()-(+sessionStorage.getItem("jk-upd")||0)<60000) return;
+      const r=await fetch(location.pathname+location.search,{cache:"reload"}); // 네트워크에서 새로 받아 캐시도 갈아끼워요
+      const lm=Date.parse(r.headers.get("last-modified")||""), cur=Date.parse(document.lastModified);
+      if(lm&&cur&&lm-cur>2000){sessionStorage.setItem("jk-upd",Date.now());location.reload()}
+    }catch(e){}
+  };
+  if(location.protocol==="https:"){check();document.addEventListener("visibilitychange",()=>{if(!document.hidden) check()})}
+})();
+
 /* ---------- password gate (이 기기에서 한 번 맞히면 기억해요) ---------- */
 (function(){
   const HASH="dd13d0fc8a7de2438a070adaaa42c2624121494a8366e388bfedb86586150031", KEY="jk-unlock";
