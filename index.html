@@ -124,6 +124,15 @@ h1 .en{font-weight:500;color:var(--accent);letter-spacing:-.2px;margin-left:6px}
 .amt small{display:block;font-weight:500;font-size:11.5px}
 .st-paid{color:var(--good)} .st-part{color:var(--warn)} .st-none{color:var(--muted)}
 .tbd{color:var(--muted);font-weight:500}
+:root{--st-ok:#1f6b3a;--st-ok-bg:#dff1e5;--st-mid:#7a5200;--st-mid-bg:#ffedc2;--st-due:#b3261e;--st-due-bg:#fbe3e1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--st-ok:#9fe0b5;--st-ok-bg:#1d3a28;--st-mid:#ffd479;--st-mid-bg:#40310f;--st-due:#ffaca5;--st-due-bg:#472220}}
+:root[data-theme="dark"]{--st-ok:#9fe0b5;--st-ok-bg:#1d3a28;--st-mid:#ffd479;--st-mid-bg:#40310f;--st-due:#ffaca5;--st-due-bg:#472220}
+.amt .pay{display:table;margin:3px 0 0 auto;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;white-space:nowrap}
+.pay.ok{background:var(--st-ok-bg);color:var(--st-ok)} .pay.mid{background:var(--st-mid-bg);color:var(--st-mid)}
+.pay.due{background:var(--st-due-bg);color:var(--st-due)} .pay.no{background:var(--accent-soft);color:var(--muted)}
+.tx-ok{color:var(--st-ok)} .tx-due{color:var(--st-due)}
+.pbar{height:4px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--st-mid)}
 .brk{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums}
 .brk th,.brk td{padding:7px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .brk th:first-child,.brk td:first-child{text-align:left;white-space:normal}
@@ -331,6 +340,7 @@ body.lock{overflow:hidden}
         <div class="stat"><span class="label">병재가 쓴 돈</span><b id="sp-b">–</b></div>
       </div>
       <div class="hint" id="sp-diff" style="margin-top:8px"></div>
+      <div class="hint" id="sp-link"></div>
     </div>
     <div class="filters" id="sp-filters">
       <button class="chip" aria-pressed="true" data-f="all">전체</button>
@@ -346,8 +356,8 @@ body.lock{overflow:hidden}
       <div class="big" id="b-total">–</div>
       <div class="bar"><i id="b-bar" style="width:0%"></i></div>
       <div class="stats">
-        <div class="stat"><span class="label">결제 완료</span><b id="b-paid" class="st-paid">–</b></div>
-        <div class="stat"><span class="label">미결제 <span id="b-left-n"></span></span><b id="b-left" class="st-part">–</b></div>
+        <div class="stat"><span class="label">결제 완료</span><b id="b-paid" class="tx-ok">–</b></div>
+        <div class="stat"><span class="label">남은 금액</span><b id="b-left" class="tx-due">–</b></div>
         <div class="stat"><span class="label" id="b-budget-l">예산 대비</span><b id="b-budget">–</b></div>
       </div>
       <table class="brk" id="b-brk"></table>
@@ -356,8 +366,9 @@ body.lock{overflow:hidden}
     <div class="filters" id="b-filters">
       <button class="chip" aria-pressed="true" data-f="all">전체</button>
       <button class="chip" aria-pressed="false" data-f="unpaid">미결제</button>
-      <button class="chip" aria-pressed="false" data-f="tbd">금액 미정</button>
+      <button class="chip" aria-pressed="false" data-f="part">부분 결제</button>
       <button class="chip" aria-pressed="false" data-f="paid">완납</button>
+      <button class="chip" aria-pressed="false" data-f="tbd">금액 미정</button>
     </div>
     <div id="b-groups"><div class="empty">비용 목록을 불러오는 중이에요</div></div>
   </section>
@@ -752,14 +763,15 @@ $("vendor-groups").addEventListener("click",async e=>{
   const id=b.closest(".row").dataset.vid; const v=vendorRows().find(x=>x.id===id); if(v) vendorSheet(v);
 });
 
-function costStatus(c){
-  const a=c.amount||0,p=c.paid||0;
-  if(a>0&&p>=a) return ["완납","st-paid"];
-  if(p>0) return ["일부 결제","st-part"];
-  return [a>0?(c.fixed?"확정 · 미결제":"예상 · 미결제"):"견적 전","st-none"];
-}
+// 상태는 네 가지: 완납 / 부분 결제 / 미결제 / 금액 미정
+function costKind(c){const a=c.amount||0,p=c.paid||0;return a>0&&p>=a?"paid":p>0?"part":a>0?"unpaid":"tbd"}
+const KIND={paid:["✓ 완납","ok"],part:["부분 결제","mid"],unpaid:["미결제","due"],tbd:["금액 미정","no"]};
+// 결제한 돈 = 이 항목에 연결된 지출 합계 + 예전에 비용에만 적어둔 금액(c.paid)
+const paysOf=id=>S.spends.filter(s=>s.costId===id);
+const paidOf=c=>(c.paid||0)+paysOf(c.id).reduce((a,s)=>a+(s.amount||0),0);
+const costOf=s=>s.costId?S.costs.find(c=>c.id===s.costId):null;
 function renderCosts(){
-  const all=S.costs;
+  const all=S.costs.map(c=>({...c,paid:paidOf(c)}));
   const total=all.reduce((s,c)=>s+(c.amount||0),0);
   const paid=all.reduce((s,c)=>s+Math.min(c.paid||0,Math.max(c.amount||0,c.paid||0)),0);
   const tbd=all.filter(c=>!(c.amount>0)).length;
@@ -769,7 +781,8 @@ function renderCosts(){
     $("b-total").textContent=man(total);
     $("b-paid").textContent=man(paid);
     $("b-left").textContent=man(unpaid.reduce((s,c)=>s+c.amount-(c.paid||0),0));
-    $("b-left-n").textContent=unpaid.length?`${unpaid.length}건`:"";
+    const LB={all:"전체",unpaid:"미결제",part:"부분 결제",paid:"완납",tbd:"금액 미정"};
+    for(const b of $("b-filters").children) b.textContent=LB[b.dataset.f]+" "+(b.dataset.f==="all"?all.length:all.filter(c=>costKind(c)===b.dataset.f).length);
     $("b-bar").style.width=(total?Math.min(paid/total*100,100):0)+"%";
     if(S.budget>0){
       const diff=S.budget-total;
@@ -780,24 +793,24 @@ function renderCosts(){
     const catsAll=[...new Set(all.map(c=>c.category||"기타"))].sort((a,b)=>{const i=x=>{const k=CATS.indexOf(x);return k<0?99:k};return i(a)-i(b)});
     const agg=l=>{const t=l.reduce((s,c)=>s+(c.amount||0),0),p=l.reduce((s,c)=>s+Math.min(c.paid||0,Math.max(c.amount||0,c.paid||0)),0),u=l.filter(isUnpaid).reduce((s,c)=>s+c.amount-(c.paid||0),0);return [t,p,u]};
     const cell=(v,cls)=>v?`<td class="${cls}">${man(v)}</td>`:'<td class="z">–</td>';
-    const line=(name,l)=>{const [t,p,u]=agg(l);return `<td>${esc(name==="촬영+본식"?"촬영 + 본식":name)}</td>${cell(t,"")}${cell(p,"st-paid")}${cell(u,"st-part")}`};
-    $("b-brk").innerHTML=all.length?`<thead><tr><th>영역</th><th>총액</th><th>결제 완료</th><th>미결제</th></tr></thead><tbody>${catsAll.map(c=>`<tr>${line(c,all.filter(x=>(x.category||"기타")===c))}</tr>`).join("")}</tbody><tfoot><tr>${line("합계",all)}</tr></tfoot>`:"";
+    const line=(name,l)=>{const [t,p,u]=agg(l);return `<td>${esc(name==="촬영+본식"?"촬영 + 본식":name)}</td>${cell(t,"")}${cell(p,"tx-ok")}${cell(u,"tx-due")}`};
+    $("b-brk").innerHTML=all.length?`<thead><tr><th>영역</th><th>총액</th><th>결제 완료</th><th>남은 금액</th></tr></thead><tbody>${catsAll.map(c=>`<tr>${line(c,all.filter(x=>(x.category||"기타")===c))}</tr>`).join("")}</tbody><tfoot><tr>${line("합계",all)}</tr></tfoot>`:"";
     $("b-tbd").textContent=tbd?`금액 미정 ${tbd}개는 총액에 아직 안 들어갔어요`:"";
   }
   const box=$("b-groups");
   if(!S.loaded.c) return;
   if(!all.length){box.innerHTML='<div class="empty">아직 비용 항목이 없어요.<br>아래 <b>+ 비용 추가</b>로 첫 항목을 넣어보세요.</div>';return}
   const f=S.costFilter||"all";
-  const list=f==="unpaid"?unpaid:f==="tbd"?all.filter(c=>!(c.amount>0)):f==="paid"?all.filter(c=>c.amount>0&&(c.paid||0)>=c.amount):all;
+  const list=f==="all"?all:all.filter(c=>costKind(c)===f);
   if(!list.length){box.innerHTML='<div class="empty">이 조건에 맞는 항목이 없어요</div>';return}
   const cats=[...new Set(list.map(c=>c.category||"기타"))].sort((a,b)=>{const i=x=>{const k=CATS.indexOf(x);return k<0?99:k};return i(a)-i(b)});
   box.innerHTML=cats.map(cat=>{
     const items=list.filter(c=>(c.category||"기타")===cat).sort((a,b)=>(a.order??0)-(b.order??0)||String(a.name).localeCompare(b.name));
     const sum=items.reduce((s,c)=>s+(c.amount||0),0);
-    return `<div class="group"><div class="group-h"><h2>${esc(cat==="촬영+본식"?"촬영 + 본식":cat)}</h2><span>${sum?man(sum):"미정"}${(()=>{const u=items.filter(isUnpaid).reduce((s,c)=>s+c.amount-(c.paid||0),0);return u?` · <b class="st-part">미결제 ${man(u)}</b>`:""})()}</span></div><div class="list">${
-      items.map(c=>{const [st,cls]=costStatus(c);return `<div class="row" data-id="${esc(c.id)}">
-        <button class="body" data-act="edit-cost"><div class="t">${esc(c.name)}</div><div class="meta">${[c.note?esc(c.note):"",c.paid?"결제 "+man(c.paid):"",isUnpaid(c)?`<span class="st-part">미결제 ${man(c.amount-(c.paid||0))}</span>`:""].filter(Boolean).join(" · ")}</div></button>
-        <button class="amt amt-btn" data-act="edit-cost" aria-label="${esc(c.name)} 금액 수정">${c.amount>0?man(c.amount):'<span class="tbd">금액 입력</span>'}<small class="${cls}">${st}</small></button>${S.canWrite?`<button class="edit-ic" data-act="edit-cost" aria-label="${esc(c.name)} 수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16h3l8.5-8.5-3-3L4 13z"/><path d="M11 6l3 3"/></svg></button><button class="del" data-act="del-cost" aria-label="${esc(c.name)} 삭제">×</button>`:""}</div>`}).join("")
+    return `<div class="group"><div class="group-h"><h2>${esc(cat==="촬영+본식"?"촬영 + 본식":cat)}</h2><span>${sum?man(sum):"미정"}${(()=>{const u=items.filter(isUnpaid).reduce((s,c)=>s+c.amount-(c.paid||0),0);return u?` · <b class="tx-due">남은 금액 ${man(u)}</b>`:""})()}</span></div><div class="list">${
+      items.map(c=>{const k=costKind(c),[st,cls]=KIND[k];return `<div class="row" data-id="${esc(c.id)}">
+        <button class="body" data-act="edit-cost"><div class="t">${esc(c.name)}</div><div class="meta">${[c.note?esc(c.note):"",c.amount>0&&!c.fixed&&k!=="paid"?"예상 금액":""].filter(Boolean).join(" · ")}</div>${k==="part"?`<div class="meta">${man(c.paid)} 냄${c.amount>0?` · <b class="tx-due">${man(c.amount-c.paid)} 남음</b>`:""}</div>${c.amount>0?`<div class="pbar"><i style="width:${c.paid/c.amount*100}%"></i></div>`:""}`:""}</button>
+        <button class="amt amt-btn" data-act="edit-cost" aria-label="${esc(c.name)} 금액 수정">${c.amount>0?man(c.amount):'<span class="tbd">금액 입력</span>'}<small class="pay ${cls}">${st}</small></button>${S.canWrite?`<button class="edit-ic" data-act="edit-cost" aria-label="${esc(c.name)} 수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16h3l8.5-8.5-3-3L4 13z"/><path d="M11 6l3 3"/></svg></button><button class="del" data-act="del-cost" aria-label="${esc(c.name)} 삭제">×</button>`:""}</div>`}).join("")
     }</div></div>`;
   }).join("");
 }
@@ -926,6 +939,8 @@ function renderSpends(){
   $("sp-bar").style.width=(total?h/total*100:0)+"%";
   const d=Math.abs(h-b);
   $("sp-diff").textContent=!total?"":d===0?"둘이 똑같이 썼어요":`${h>b?"혜경":"병재"}이 ${won(d)} 더 썼어요 (바 = 혜경 몫)`;
+  const un=S.loaded.c?all.filter(s=>!costOf(s)):[], only=S.costs.reduce((a,c)=>a+(c.paid||0),0);
+  $("sp-link").innerHTML=[un.length?`비용 항목에 연결 안 된 지출이 ${un.length}건 있어요. 눌러서 항목을 골라주세요`:"",only?`비용 탭에만 적힌 결제가 ${man(only)} 있어요. 비용 항목을 눌러 지출로 옮길 수 있어요`:""].filter(Boolean).join("<br>");
   const list=(S.spendFilter==="all"?all:all.filter(s=>s.who===S.spendFilter));
   const box=$("sp-groups");
   if(!all.length){box.innerHTML='<div class="empty">아직 지출이 없어요.<br>아래 <b>+ 지출 추가</b>로 쓴 돈을 기록해보세요.</div>';return}
@@ -937,7 +952,7 @@ function renderSpends(){
     const ms=items.reduce((a,s)=>a+(s.amount||0),0);
     return `<div class="group"><div class="group-h"><h2>${esc(m==="날짜 없음"?m:m.replace("-","년 ")+"월")}</h2><span>${won(ms)}</span></div><div class="list">${
       items.map(s=>`<div class="row" data-id="${esc(s.id)}">
-        <button class="body" data-act="edit-spend"><div class="t">${esc(s.where||"(어디서 쓴 건지 미입력)")}</div><div class="meta">${esc((s.date?s.date.slice(5).replace("-","/"):"")+(s.date&&s.note?" · ":"")+(s.note||""))}</div></button>
+        <button class="body" data-act="edit-spend"><div class="t">${esc(s.where||"(어디서 쓴 건지 미입력)")}</div><div class="meta">${esc((s.date?s.date.slice(5).replace("-","/"):"")+(s.date&&s.note?" · ":"")+(s.note||""))}</div>${S.loaded.c?`<div class="meta">${costOf(s)?"비용: "+esc(costOf(s).name):'<span class="st-part">비용 항목 연결 안 됨</span>'}</div>`:""}</button>
         <span class="who">${esc(s.who||"")}</span>
         <button class="amt amt-btn" data-act="edit-spend" aria-label="${esc(s.where)} 금액 수정">${won(s.amount)}</button>${S.canWrite?`<button class="del" data-act="del-spend" aria-label="${esc(s.where)} 삭제">×</button>`:""}</div>`).join("")
     }</div></div>`;
@@ -949,10 +964,18 @@ $("sp-filters").addEventListener("click",e=>{
   for(const c of $("sp-filters").children) c.setAttribute("aria-pressed",String(c===b));
   renderSpends();
 });
-function spendSheet(s){
-  const isNew=!s; s=s||{who:"혜경",where:"",amount:0,date:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),note:""};
+// 비용 항목 고르기 (분류별로 묶어서)
+function costPick(val){
+  const cs=[...S.costs].sort((a,b)=>(a.order??0)-(b.order??0)), cats=[...new Set([...CATS,...cs.map(c=>c.category||"기타")])];
+  return `<select id="f-scost"><option value="">연결 안 함</option>${cats.map(k=>{const l=cs.filter(c=>(c.category||"기타")===k);
+    return l.length?`<optgroup label="${esc(k)}">${l.map(c=>`<option value="${esc(c.id)}" ${c.id===val?"selected":""}>${esc(c.name)}</option>`).join("")}</optgroup>`:""}).join("")}</select>`;
+}
+function spendSheet(s,pre){
+  const isNew=!s, wasCost=s&&costOf(s)?s.costId:""; s=s||{who:"혜경",where:"",amount:0,date:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),note:"",...pre};
   openSheet(`<h3>${isNew?"지출 추가":"지출 수정"}</h3>
     <div class="field"><label>누가 썼어요?</label>${segHTML("swho",["혜경","병재"],s.who||"혜경")}</div>
+    <div class="field"><label for="f-scost">어떤 비용이에요?</label>${costPick(s.costId||"")}<div class="hint">고르면 비용 탭의 결제 완료 금액에 자동으로 더해져요</div></div>
+    <div id="absorb-row" hidden>${swHTML("f-absorb","이미 비용에 적어둔 결제예요",false,"켜면 같은 돈이 두 번 더해지지 않아요")}</div>
     <div class="field"><label for="f-where">어디서</label><input id="f-where" value="${esc(s.where)}" placeholder="예: 유인 스튜디오 베이직 입금"></div>
     <div class="two">
       <div class="field"><label for="f-samt">금액 (원)</label><input id="f-samt" inputmode="numeric" value="${s.amount?s.amount:""}" placeholder="예: 880000"></div>
@@ -966,11 +989,21 @@ function spendSheet(s){
       const where=$("f-where").value.trim(); if(!where){sheetErr("어디서 썼는지 적어주세요");return}
       const raw=$("f-samt").value.replace(/[,\s원]/g,""), amount=raw?Number(raw):0;
       if(!isFinite(amount)||amount<0){sheetErr("금액은 숫자로 적어주세요 (예: 880000)");return}
-      const body={who:segVal("swho")||"혜경",where,amount:Math.round(amount),date:$("f-sdate").value,note:$("f-snote").value.trim(),order:s.order??Date.now()};
+      const body={who:segVal("swho")||"혜경",where,amount:Math.round(amount),date:$("f-sdate").value,note:$("f-snote").value.trim(),costId:$("f-scost").value,order:s.order??Date.now()};
+      const target=S.costs.find(c=>c.id===body.costId), absorb=!$("absorb-row").hidden&&$("f-absorb").checked;
       if(isNew) await S.db.collection("spends").add(body); else await S.db.doc("spends/"+s.id).set(body);
       closeSheet();
+      if(absorb&&target) await S.db.doc("costs/"+target.id).update({paid:Math.max(0,(target.paid||0)-body.amount)}).catch(err=>showNotice(writeMsg(err)));
     }catch(err){sheetErr(writeMsg(err))}
   });
+  // 예전에 비용 쪽에만 적어둔 금액이 있는 항목이면, 같은 돈인지 물어봐요
+  const pick=$("f-scost"), sync=()=>{
+    const c=S.costs.find(x=>x.id===pick.value);
+    $("absorb-row").hidden=!(c&&c.paid>0&&c.id!==wasCost);
+    $("f-absorb").checked=!!pre?.absorb||(!isNew&&!!c&&s.amount<=(c.paid||0));
+  };
+  pick.addEventListener("change",()=>{const c=S.costs.find(x=>x.id===pick.value); if(c&&!$("f-where").value.trim()) $("f-where").value=c.name; sync()});
+  sync();
 }
 
 /* ---------- sheet ---------- */
@@ -996,6 +1029,8 @@ $("sheet-in").addEventListener("click",async e=>{
     if(await askDelete(name)) await sheetSave("delete");
   }
   if(act==="save") await sheetSave("save");
+  if(act==="pay"||act==="move") await sheetSave(act);
+  const sp=e.target.closest("[data-sp]"); if(sp) await sheetSave("sp:"+sp.dataset.sp);
 });
 const segVal=n=>$("sheet-in").querySelector(`[data-seg="${n}"]`)?.value;
 function sheetErr(msg){let el=$("sheet-err");if(!el){el=document.createElement("div");el.id="sheet-err";el.className="err";$("sheet-in").appendChild(el)}el.textContent=msg}
@@ -1021,13 +1056,20 @@ function taskSheet(t,period){
 function costSheet(c){
   const isNew=!c; c=c||{name:"",category:CATS[0],amount:0,paid:0,fixed:false,note:""};
   const toMan=w=>w?String(Math.round(w/1000)/10):"";
+  const pays=isNew?[]:paysOf(c.id).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
   openSheet(`<h3>${isNew?"비용 추가":"비용 수정"}</h3>
     <div class="field"><label for="f-name">항목</label><input id="f-name" value="${esc(c.name)}" placeholder="예: 웨딩홀 대관료"></div>
     <div class="field"><label>분류</label>${segHTML("cat",CATS,c.category||"기타")}</div>
-    <div class="two">
+    <div class="${isNew?"two":""}">
       <div class="field"><label for="f-amt">총 금액 (만원)</label><input id="f-amt" inputmode="decimal" value="${toMan(c.amount)}" placeholder="미정"></div>
-      <div class="field"><label for="f-paid">결제한 금액 (만원)</label><input id="f-paid" inputmode="decimal" value="${toMan(c.paid)}" placeholder="0"></div>
+      ${isNew?'<div class="field"><label for="f-paid">결제한 금액 (만원)</label><input id="f-paid" inputmode="decimal" placeholder="0"></div>':""}
     </div>
+    ${isNew?`<div class="field"><label>누가 결제했어요?</label>${segHTML("pwho",["혜경","병재"],"혜경")}<div class="hint">결제한 금액을 적으면 지출 탭에도 같이 기록돼요</div></div>`
+    :`<div class="field"><label>결제 내역 (합계 ${won(paidOf(c))})</label><div class="pick-list" style="margin:0">${
+      pays.map(p=>`<button class="pick-line" type="button" data-sp="${esc(p.id)}"><span>${esc(p.date?p.date.slice(5).replace("-","/"):"날짜 없음")} ${esc(p.who||"")}</span><b>${esc(p.where||"")}</b><span>${won(p.amount)}</span></button>`).join("")
+      }<button class="btn ghost" data-sheet="pay" type="button">+ 결제 추가</button></div></div>`}
+    ${!isNew&&c.paid>0?`<div class="field"><label for="f-paid">지출 탭에 없는 결제 (만원)</label><input id="f-paid" inputmode="decimal" value="${toMan(c.paid)}" placeholder="0">
+      <button class="btn ghost" data-sheet="move" type="button">이 금액을 지출로 옮기기</button></div>`:""}
     ${swHTML("f-fixed","금액 확정",c.fixed,"끄면 예상 금액으로 표시돼요")}
     <div class="field"><label for="f-cnote">메모</label><input id="f-cnote" value="${esc(c.note)}" placeholder="예: 계약금 30만 / 잔금 촬영 당일"></div>
     <div class="actions">${isNew?"":'<button class="btn danger" data-sheet="del" type="button">삭제</button>'}<button class="btn ghost" data-sheet="cancel" type="button">취소</button><button class="btn primary" data-sheet="save" type="button">저장</button></div>`,
@@ -1036,11 +1078,20 @@ function costSheet(c){
       if(mode==="delete"){closeSheet();await deleteWithUndo("costs",c.id,c.name);return}
       const name=$("f-name").value.trim(); if(!name){sheetErr("항목 이름을 적어주세요");return}
       const num=v=>{v=v.replace(/[,\s만원]/g,"");if(!v) return 0;const n=Number(v);return isFinite(n)&&n>=0?Math.round(n*10000):NaN};
-      const amount=num($("f-amt").value), paid=num($("f-paid").value);
+      const amount=num($("f-amt").value), paid=!$("f-paid")?(c.paid||0):!isNew&&$("f-paid").value===toMan(c.paid)?c.paid:num($("f-paid").value);
       if(isNaN(amount)||isNaN(paid)){sheetErr("금액은 숫자로 적어주세요 (예: 110 또는 5.5)");return}
-      const body={name,category:segVal("cat")||"기타",amount,paid,fixed:$("f-fixed").checked,note:$("f-cnote").value.trim(),order:c.order??Date.now()};
-      if(isNew) await S.db.collection("costs").add(body); else await S.db.doc("costs/"+c.id).set(body);
+      const body={name,category:segVal("cat")||"기타",amount,paid:isNew?0:paid,fixed:$("f-fixed").checked,note:$("f-cnote").value.trim(),order:c.order??Date.now()};
+      if(isNew){
+        const who=segVal("pwho")||"혜경", ref=await S.db.collection("costs").add(body);
+        closeSheet();
+        if(paid>0) await S.db.collection("spends").add({who,where:name,amount:paid,date:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),note:"",costId:ref.id,order:Date.now()}).catch(err=>showNotice(writeMsg(err)));
+        return;
+      }
+      await S.db.doc("costs/"+c.id).set(body);
       closeSheet();
+      if(mode==="pay") spendSheet(null,{costId:c.id,where:name});
+      if(mode==="move"&&paid>0) spendSheet(null,{costId:c.id,where:name,amount:paid,absorb:true});
+      if(mode.startsWith("sp:")){const p=S.spends.find(x=>x.id===mode.slice(3)); if(p) spendSheet(p)}
     }catch(err){sheetErr(writeMsg(err))}
   });
 }
@@ -1176,12 +1227,12 @@ function setReadOnly(){S.canWrite=false;$("fab").hidden=true;$("budget-btn").hid
   const cw=user?await Promise.resolve(user.can("data.write")).catch(()=>null):null;
   if(cw===false) setReadOnly();
   db.collection("tasks").onSnapshot(s=>{S.tasks=s.docs.map(d=>{const t={id:d.id,...d.data()};if(WHO_OLD[t.who]) t.who=WHO_OLD[t.who];return t});S.loaded.t=true;renderTasks()},()=>showNotice("할 일 목록을 불러오지 못했어요. 새로고침해 주세요."));
-  db.collection("costs").onSnapshot(s=>{S.costs=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.c=true;renderCosts()},()=>showNotice("비용 목록을 불러오지 못했어요. 새로고침해 주세요."));
+  db.collection("costs").onSnapshot(s=>{S.costs=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.c=true;renderCosts();renderSpends()},()=>showNotice("비용 목록을 불러오지 못했어요. 새로고침해 주세요."));
   if(0) db.collection("halls").onSnapshot(s=>{S.halls=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.h=true;renderHalls()},()=>showNotice("웨딩홀 비교를 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("vendors").onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.vendors=m;S.loaded.v=true;renderVendors()},()=>showNotice("업체 목록을 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("notes").onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.n=true;renderNotes()},()=>showNotice("메모를 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("events").onSnapshot(s=>{S.events=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.e=true;renderDday();if(!$("sheet").hidden&&$("cal-body")) renderCal()},()=>showNotice("일정을 불러오지 못했어요. 새로고침해 주세요."));
-  db.collection("spends").onSnapshot(s=>{S.spends=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.s=true;renderSpends()},()=>showNotice("지출 목록을 불러오지 못했어요. 새로고침해 주세요."));
+  db.collection("spends").onSnapshot(s=>{S.spends=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.s=true;renderSpends();renderCosts()},()=>showNotice("지출 목록을 불러오지 못했어요. 새로고침해 주세요."));
   db.doc("meta/picks").onSnapshot(s=>{S.picks=s.exists?{...s.data()}:{};renderVendors()});
   db.doc("meta/budget").onSnapshot(s=>{S.budget=s.exists?(s.data().total||0):0;renderCosts()});
 })();
