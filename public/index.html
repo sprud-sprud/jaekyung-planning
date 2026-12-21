@@ -370,6 +370,7 @@ body.lock{overflow:hidden}
       <button class="chip" aria-pressed="false" data-f="paid">완납</button>
       <button class="chip" aria-pressed="false" data-f="tbd">금액 미정</button>
     </div>
+    <button class="final-btn" id="fam-add" type="button" hidden>혼주·가족 항목 한 번에 넣기</button>
     <div id="b-groups"><div class="empty">비용 목록을 불러오는 중이에요</div></div>
   </section>
 
@@ -419,7 +420,9 @@ body.lock{overflow:hidden}
 <script>
 const CHECK_SVG='<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" stroke="var(--on-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PERIODS=["지금~11월","12월~1월","2월~3월","4월","5월","6월 촬영","7월~9월","10월","11월 본식"];
-const CATS=["촬영","본식","촬영+본식","예복·뷰티","기타"];
+const CATS=["촬영","본식","촬영+본식","예복·뷰티","혼주·가족","기타"];
+// 혼주·가족 분류가 비어 있을 때 버튼 한 번으로 넣는 항목 (id를 고정해서 둘이 같이 눌러도 한 번만 들어가요)
+const FAMILY=[["fam-mom","어머니 한복",0,""],["fam-dad","아버지 예복",0,""],["fam-sis","언니 의상비",200000,"현금으로 드리기"],["fam-hm","혼주·가족 헤어메이크업 (본식)",0,"인원 정해지면 금액 적기"]];
 const OPT_LABEL={"촬영+본식":"촬영 + 본식 (한 번에 결제)","":"선택 안 함"};
 const WHO=["같이","혜경","병재"];
 const WHO_OLD={"신부":"혜경","신랑":"병재"};
@@ -799,6 +802,7 @@ function renderCosts(){
   }
   const box=$("b-groups");
   if(!S.loaded.c) return;
+  $("fam-add").hidden=!S.canWrite||all.some(c=>c.category==="혼주·가족");
   if(!all.length){box.innerHTML='<div class="empty">아직 비용 항목이 없어요.<br>아래 <b>+ 비용 추가</b>로 첫 항목을 넣어보세요.</div>';return}
   const f=S.costFilter||"all";
   const list=f==="all"?all:all.filter(c=>costKind(c)===f);
@@ -815,6 +819,13 @@ function renderCosts(){
   }).join("");
 }
 
+$("fam-add").addEventListener("click",async()=>{
+  if(!S.db||!S.canWrite) return;
+  $("fam-add").disabled=true;
+  try{const t=Date.now(); await Promise.all(FAMILY.map(([id,name,amount,note],i)=>S.db.doc("costs/"+id).set({name,category:"혼주·가족",amount,paid:0,fixed:amount>0,note,order:t+i})))}
+  catch(err){showNotice(writeMsg(err))}
+  $("fam-add").disabled=false;
+});
 $("b-filters").addEventListener("click",e=>{
   const b=e.target.closest(".chip"); if(!b) return;
   S.costFilter=b.dataset.f;
