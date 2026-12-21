@@ -1,13 +1,16 @@
 # 재🐰경 planning
 
 병재·혜경 결혼 준비 페이지 (Planning / 웨딩홀 / 촬영 / 비용).
-GitHub Pages에 올리고, 데이터는 Firebase Firestore에 저장해요.
+**주소: https://jaekyung-planning.web.app** (2026-12-21에 옮김)
+
+페이지는 Firebase Hosting에 올리고, 데이터는 Firebase Firestore에 저장해요. 고칠 파일은 `public/index.html`이고, 올릴 때는 `firebase deploy --only hosting`을 써요. 맨 바깥 `index.html`은 예전 GitHub 주소로 들어온 사람을 새 주소로 넘겨주는 페이지예요.
 
 ## 파일
 
 | 파일 | 내용 | GitHub에 올리기 |
 |---|---|---|
-| `index.html` | 페이지 전체 | O |
+| `public/index.html` | 페이지 전체 | O |
+| `index.html` | 예전 주소에서 새 주소로 이동 | O |
 | `firestore.rules` | Firestore 보안 규칙 (Firebase 콘솔에 붙여넣기용) | O (올려도 괜찮음) |
 | `data-export.json` | 지금까지 입력한 데이터 | **X — 올리지 마세요** (`.gitignore`에 들어 있음) |
 
@@ -44,4 +47,4 @@ GitHub Pages에 올리고, 데이터는 Firebase Firestore에 저장해요.
 
 ## 홈 화면에 추가
 
-링크(`?k=...` 포함)를 연 상태에서 **공유 → 홈 화면에 추가**를 눌러주세요. 아이콘은 회색 배경에 볼만 분홍인 흑백 토끼 커플이에요(`apple-touch-icon.png`, `icon-192.png`).
+링크(`?k=...` 포함)를 연 상태에서 **공유 → 홈 화면에 추가**를 눌러주세요. 아이콘은 회색 배경에 볼만 분홍인 흑백 토끼 커플이에요(`public/` 안의 `apple-touch-icon.png`, `icon-192.png`).
