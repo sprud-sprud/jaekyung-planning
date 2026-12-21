@@ -157,6 +157,26 @@ h1 .en{font-weight:500;color:var(--accent);letter-spacing:-.2px;margin-left:6px}
 .sws button{width:44px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center}
 .sws i{width:32px;height:32px;border-radius:10px;background:var(--mb,var(--surface));border:1.5px solid var(--ml,var(--line))}
 .sws button[aria-checked="true"] i{outline:2.5px solid var(--ink);outline-offset:2px}
+.mthumbs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.mthumbs img,.att img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block;background:var(--surface)}
+.fchip{display:inline-flex;align-items:center;max-width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 6px 6px 8px;margin-bottom:6px}
+.att span{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att small{color:var(--muted)}
+.field .att-add{display:block;position:relative;overflow:hidden;text-align:center;cursor:pointer;color:var(--ink);font-size:14.5px;font-weight:700}
+.field .att-add input{position:absolute;left:0;top:0;opacity:0;width:1px;height:1px;padding:0;border:0;pointer-events:none}
+.vf{margin-bottom:12px}
+.vf .pic{display:block;width:100%;border:0;padding:0;background:transparent}
+.vf .pic img{display:block;width:100%;border-radius:12px;border:1px solid var(--line)}
+.vf .pic.wait img{opacity:.45}
+.vf-b{display:flex;gap:8px;align-items:center;margin-top:6px}
+.vf-b span{flex:1;min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vf-b a,.vf-b button{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:700;text-decoration:none}
+.viewer{position:fixed;inset:0;z-index:60;background:#000;overflow:auto;overscroll-behavior:contain}
+.viewer img{display:block;width:100%;height:auto;margin:auto;max-width:none}
+.viewer.fit{display:grid}
+.viewer.zoom img{width:280%}
+.viewer-x{position:fixed;z-index:61;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:44px;height:44px;border:0;border-radius:99px;background:rgba(40,40,40,.85);color:#fff;font-size:24px;line-height:1}
 .brk{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums}
 .brk th,.brk td{padding:7px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .brk th:first-child,.brk td:first-child{text-align:left;white-space:normal}
@@ -425,6 +445,9 @@ body.lock{overflow:hidden}
 
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"><div class="sheet-in" id="sheet-in"></div></div>
+
+<div class="viewer fit" id="viewer" hidden role="dialog" aria-label="사진 크게 보기"><img id="viewer-img" alt=""></div>
+<button class="viewer-x" id="viewer-x" type="button" aria-label="닫기" hidden>×</button>
 
 <div class="confirm-scrim" id="confirm" hidden>
   <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-q">
@@ -867,38 +890,161 @@ function renderNotes(){
   const box=$("m-list");
   if(!S.notes.length){box.innerHTML=`<div class="empty">아직 메모가 없어요.${S.canWrite?"<br>아래 <b>+ 메모 추가</b>로 적어보세요.":""}</div>`;return}
   const list=[...S.notes].sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0)||(b.updatedAt||0)-(a.updatedAt||0));
-  box.innerHTML=list.map(m=>`<button class="memo${m.pinned?" pin":""}${mcls(m)}" type="button" data-memo="${esc(m.id)}"><div class="memo-t">${esc(m.text)}</div><div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></button>`).join("");
+  box.innerHTML=list.map(m=>`<button class="memo${m.pinned?" pin":""}${mcls(m)}" type="button" data-memo="${esc(m.id)}">${m.text?`<div class="memo-t">${esc(m.text)}</div>`:""}${m.files?.length?`<div class="mthumbs">${m.files.slice(0,4).map(f=>f.thumb?`<img src="${esc(f.thumb)}" alt="">`:`<span class="fchip">${esc(f.name)}</span>`).join("")}${m.files.length>4?`<span class="fchip">+${m.files.length-4}</span>`:""}</div>`:""}<div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></button>`).join("");
 }
+/* 사진·파일: Firestore 문서 하나가 1MB까지라 잘라서 files/<id>-<번호>에 넣고, 메모에는 이름과 작은 미리보기만 둬요 */
+const PART=900000, MAXFILE=10*1024*1024, MAXN=12, fileCache=new Map();
+let att={keep:[],add:[],del:[]}, blobUrls=[];
+const sizeTxt=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+"KB":(n/1048576).toFixed(1)+"MB";
+const newId=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,"0")).join("");
+function drawTo(img,max,q){
+  const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,max/Math.max(w,h)),c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  return {c,url:()=>c.toDataURL("image/jpeg",q),blob:()=>new Promise(r=>c.toBlob(r,"image/jpeg",q))};
+}
+// 고른 파일을 올릴 준비: 큰 사진은 글씨가 읽힐 만큼만 남기고 줄여요
+async function prepFile(f){
+  const base={id:newId(),name:f.name||"파일",kind:f.type==="application/pdf"||/\.pdf$/i.test(f.name)?"pdf":"file",type:f.type||"",blob:f,thumb:""};
+  if((/^image\//.test(f.type)&&!/svg/.test(f.type))||/\.hei[cf]$/i.test(f.name)){
+    const u=URL.createObjectURL(f), img=new Image();
+    try{
+      img.src=u; await img.decode();
+      base.kind="img"; base.thumb=drawTo(img,180,.7).url();
+      if(f.size>1.5e6||!/jpeg|png|webp|gif/.test(f.type)){const b=await drawTo(img,2600,.86).blob(); if(b&&(b.size<f.size||!/jpeg|png|webp|gif/.test(f.type))){base.blob=b;base.type="image/jpeg";base.name=base.name.replace(/\.[^.]+$/,"")+".jpg"}}
+    }catch(e){base.kind="file"}
+    finally{URL.revokeObjectURL(u)}
+  }
+  if(base.kind==="pdf") base.type="application/pdf";
+  base.size=base.blob.size;
+  return base;
+}
+async function putFile(a){
+  const u=new Uint8Array(await a.blob.arrayBuffer()), n=Math.max(1,Math.ceil(u.length/PART));
+  a.n=n; for(let i=0;i<n;i++) await S.db.doc(`files/${a.id}-${i}`).set({i,b:S.db.bytes(u.slice(i*PART,(i+1)*PART))});
+  fileCache.set(a.id,a.blob);
+  return {id:a.id,name:a.name,kind:a.kind,type:a.type,size:a.size,n,thumb:a.thumb};
+}
+async function getFile(f){
+  if(fileCache.has(f.id)) return fileCache.get(f.id);
+  const ds=await Promise.all(Array.from({length:f.n},(_,i)=>S.db.doc(`files/${f.id}-${i}`).get()));
+  if(ds.some(d=>!d.exists)) throw new Error("missing");
+  // 사진·PDF 말고는 브라우저가 실행하지 못하게 일반 파일로만 다뤄요
+  const b=new Blob(ds.map(d=>S.db.unbytes(d.data().b)),{type:f.kind==="file"?"application/octet-stream":f.type});
+  fileCache.set(f.id,b); return b;
+}
+const dropFile=f=>{fileCache.delete(f.id);return Promise.all(Array.from({length:f.n||0},(_,i)=>S.db.doc(`files/${f.id}-${i}`).delete()))};
+// 메모를 지우면 되돌리기 시간이 지난 뒤에 첨부도 지워요. 앱을 바로 꺼도 다음에 열 때 마저 지워요
+S.trash=[];
+function sweepTrash(){
+  if(!S.db||!S.canWrite||!S.notesLive) return;
+  const used=new Set(S.notes.flatMap(n=>(n.files||[]).map(f=>f.id)));
+  for(const t of S.trash.filter(t=>Date.now()-t.at>120000)) (used.has(t.id)?Promise.resolve():dropFile(t)).then(()=>S.db.doc("trash/"+t.id).delete()).catch(()=>{});
+}
+function closeViewer(){$("viewer").hidden=$("viewer-x").hidden=true;$("viewer-img").removeAttribute("src")}
+$("viewer-x").addEventListener("click",closeViewer);
+$("viewer").addEventListener("click",e=>{ // 한 번 누르면 확대, 다시 누르면 원래대로
+  const v=$("viewer"), r=$("viewer-img").getBoundingClientRect(), px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height, z=v.classList.toggle("zoom"); v.classList.toggle("fit",!z);
+  if(z){const i=$("viewer-img"); v.scrollLeft=i.offsetWidth*px-innerWidth/2; v.scrollTop=i.offsetHeight*py-innerHeight/2}
+});
+function showViewer(src){const v=$("viewer");v.className="viewer fit";$("viewer-img").src=src;v.hidden=$("viewer-x").hidden=false;v.scrollTop=0}
+async function shareFile(f){
+  try{
+    const b=await getFile(f), file=new File([b],f.name,{type:b.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})&&matchMedia("(pointer:coarse)").matches){await navigator.share({files:[file]});return}
+    const u=URL.createObjectURL(b), a=document.createElement("a"); a.href=u;a.download=f.name;a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+  }catch(e){if(e.name!=="AbortError") sheetErr("파일을 열지 못했어요. 잠시 후 다시 눌러주세요.")}
+}
+function loadViewFiles(files){
+  for(const f of files){
+    const el=$("sheet-in").querySelector(`[data-vf="${f.id}"]`); if(!el) continue;
+    getFile(f).then(b=>{
+      if(!el.isConnected) return;
+      const u=URL.createObjectURL(b); blobUrls.push(u);
+      const pic=el.querySelector(".pic"), a=el.querySelector("a");
+      if(pic){pic.querySelector("img").src=u;pic.classList.remove("wait");pic.onclick=()=>showViewer(u)}
+      if(a){a.href=u;a.hidden=false}
+    }).catch(()=>{if(el.isConnected) el.querySelector(".vf-b span").textContent="불러오지 못했어요. 메모를 다시 열어주세요"});
+    el.querySelector("[data-share]").onclick=()=>shareFile(f);
+  }
+}
+function renderAtt(){
+  const box=$("att-list"); if(!box) return;
+  box.innerHTML=[...att.keep,...att.add].map(a=>`<div class="att">${a.thumb?`<img src="${esc(a.thumb)}" alt="">`:""}<span>${esc(a.name)}<br><small>${sizeTxt(a.size)}</small></span><button class="del" type="button" data-attdel="${esc(a.id)}" aria-label="${esc(a.name)} 빼기">×</button></div>`).join("");
+}
+$("sheet-in").addEventListener("click",e=>{
+  const b=e.target.closest("[data-attdel]"); if(!b) return;
+  const id=b.dataset.attdel, k=att.keep.find(a=>a.id===id);
+  if(k){att.del.push(k);att.keep=att.keep.filter(a=>a!==k)} else att.add=att.add.filter(a=>a.id!==id);
+  renderAtt();
+});
+$("sheet-in").addEventListener("change",async e=>{
+  if(e.target.id!=="f-files") return;
+  const inp=e.target, fs=[...inp.files], mine=att, bad=[]; inp.value="";
+  sheetErr(fs.length?"사진을 준비하는 중이에요":"");
+  for(const f of fs){
+    if(mine.keep.length+mine.add.length>=MAXN){bad.push(`메모 하나에 ${MAXN}개까지 넣을 수 있어요`);break}
+    const a=await prepFile(f); if(a.size>MAXFILE){bad.push(`${f.name}: 10MB가 넘어서 못 넣어요`);continue}
+    mine.add.push(a);
+  }
+  if(mine===att&&inp.isConnected){sheetErr(bad.join(" / "));renderAtt()}
+});
 // 메모를 누르면 읽기 화면부터 떠요. 고치기와 삭제는 수정 버튼을 눌러야만 나와요
 function noteView(m){
   const text=esc(m.text).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
   openSheet(`<div class="mhead"><h3>메모</h3>${S.canWrite?'<button class="medit" data-sheet="save" type="button">수정</button>':""}</div>
     <div class="mview${mcls(m)}"><div class="mt">${text}</div><div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></div>
+    ${(m.files||[]).map(f=>`<div class="vf" data-vf="${esc(f.id)}">${f.kind==="img"?`<button class="pic wait" type="button" aria-label="${esc(f.name)} 크게 보기"><img src="${esc(f.thumb)}" alt="${esc(f.name)}"></button>`:""}<div class="vf-b"><span>${esc(f.name)} · ${sizeTxt(f.size)}</span>${f.kind==="pdf"?'<a target="_blank" rel="noopener" hidden>열기</a>':""}<button type="button" data-share>저장·공유</button></div></div>`).join("")}
     <div class="actions"><button class="btn ghost" data-sheet="cancel" type="button">닫기</button></div>`,
   async()=>{const now=S.notes.find(x=>x.id===m.id); if(now) noteSheet(now); else closeSheet()});
+  loadViewFiles(m.files||[]);
 }
-const memoDirty=()=>{const t=$("f-memo"); return !!t&&t.value!==t.defaultValue};
+const memoDirty=()=>{const t=$("f-memo"); return !!t&&(t.value!==t.defaultValue||att.add.length>0||att.del.length>0)};
 $("sheet-in").addEventListener("click",e=>{
   const b=e.target.closest("[data-mc]"); if(!b) return;
   for(const x of b.parentElement.children) x.setAttribute("aria-checked",String(x===b));
 });
 function noteSheet(m){
   const isNew=!m; m=m||{text:"",who:"혜경",pinned:false,color:""};
+  att={keep:[...(m.files||[])],add:[],del:[]};
   openSheet(`<h3>${isNew?"메모 추가":"메모 수정"}</h3>
     <div class="field"><label>누가 썼어요?</label>${segHTML("mwho",["혜경","병재"],m.who||"혜경")}</div>
     <div class="field"><label for="f-memo">내용</label><textarea id="f-memo" rows="8" placeholder="예: 스튜디오 주차 2대 가능, 촬영 전날 베일 다리기" ${S.canWrite?"":"readonly"}>${esc(m.text)}</textarea></div>
+    <div class="field"><label>사진·파일</label><div id="att-list"></div><label class="btn ghost att-add">+ 사진·파일 추가<input type="file" id="f-files" multiple></label><div class="hint">파일 하나에 10MB까지, 큰 사진은 자동으로 줄여서 올려요</div></div>
     <div class="field"><label>색</label><div class="sws" role="radiogroup" aria-label="메모 색">${MCOL.map(([k,t])=>`<button type="button" role="radio" data-mc="${k}" aria-label="${t}" aria-checked="${k===(m.color||"")}"><i class="${k?"mc-"+k:""}"></i></button>`).join("")}</div></div>
     ${swHTML("f-pin","맨 위에 고정",m.pinned)}
     <div class="actions">${!isNew&&S.canWrite?'<button class="btn danger" data-sheet="del" type="button">삭제</button>':""}<button class="btn ghost" data-sheet="cancel" type="button">${S.canWrite?"취소":"닫기"}</button>${S.canWrite?'<button class="btn primary" data-sheet="save" type="button">저장</button>':""}</div>`,
   async mode=>{
     try{
-      if(mode==="delete"){closeSheet();await deleteWithUndo("notes",m.id,m.text.split("\n")[0].slice(0,20));return}
-      const text=$("f-memo").value.trim(); if(!text){sheetErr("내용을 적어주세요");return}
+      if(mode==="delete"){
+        closeSheet(); if(!(await deleteWithUndo("notes",m.id,(m.text||"").split("\n")[0].slice(0,20)||"메모"))) return;
+        for(const f of m.files||[]) S.db.doc("trash/"+f.id).set({n:f.n,at:Date.now()}).catch(()=>{});
+        if(m.files?.length) setTimeout(sweepTrash,125000);
+        return;
+      }
+      const text=$("f-memo").value.trim(), mine=att; if(!text&&!mine.keep.length&&!mine.add.length){sheetErr("내용을 적거나 사진을 넣어주세요");return}
       const body={text,who:segVal("mwho")||"혜경",pinned:$("f-pin").checked,color:$("sheet-in").querySelector('[data-mc][aria-checked="true"]')?.dataset.mc||"",updatedAt:Date.now()};
+      if(mine.add.length){
+        if(!navigator.onLine){sheetErr("인터넷이 연결되면 다시 저장해 주세요");return}
+        const root=$("f-memo"), save=$("sheet-in").querySelector('[data-sheet="save"]'), done=[]; save.disabled=true;
+        try{
+          for(const [i,a] of mine.add.entries()){
+            save.textContent=`올리는 중 ${i+1}/${mine.add.length}`; done.push(a); await putFile(a);
+            if(!root.isConnected) throw new Error("cancelled");
+          }
+        }catch(err){
+          for(const a of done) dropFile(a).catch(()=>{});
+          if(root.isConnected){save.disabled=false;save.textContent="저장";throw err}
+          return;
+        }
+      }
+      body.files=[...mine.keep,...mine.add.map(({blob,...f})=>f)];
       if(isNew) await S.db.collection("notes").add(body); else await S.db.doc("notes/"+m.id).set(body);
+      for(const f of mine.del) dropFile(f).catch(()=>{});
       closeSheet(); if(!isNew) noteView({id:m.id,...body});
     }catch(err){sheetErr(writeMsg(err))}
   });
+  renderAtt();
   if(isNew) setTimeout(()=>$("f-memo")?.focus(),50);
 }
 $("m-list").addEventListener("click",e=>{const b=e.target.closest("[data-memo]"); if(b&&S.db) noteView(S.notes.find(x=>x.id===b.dataset.memo))});
@@ -1064,10 +1210,11 @@ function openSheet(html,onSave){
   $("scrim").hidden=false;$("sheet").hidden=false;sheetSave=onSave;document.body.classList.add("lock");$("sheet").scrollTop=0;
   const f=$("sheet-in").querySelector("input:not(#v-note)");if(f&&!f.value) setTimeout(()=>f.focus(),50);
 }
-function closeSheet(){$("scrim").hidden=true;$("sheet").hidden=true;document.body.classList.remove("lock");$("sheet-in").innerHTML="";sheetSave=null}
+function closeSheet(){$("scrim").hidden=true;$("sheet").hidden=true;document.body.classList.remove("lock");closeViewer();blobUrls.splice(0).forEach(u=>setTimeout(()=>URL.revokeObjectURL(u),60000));$("sheet-in").innerHTML="";sheetSave=null}
 // 메모를 고치던 중에 바깥을 잘못 눌러도 쓰던 내용이 날아가지 않게 해요
 $("scrim").addEventListener("click",()=>{if(!memoDirty()) closeSheet()});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("sheet").hidden&&!memoDirty()) closeSheet()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("viewer").hidden){closeViewer();return}
+  if(e.key==="Escape"&&!$("sheet").hidden&&!memoDirty()) closeSheet()});
 // choices are a native dropdown (iOS shows a scroll wheel) instead of a row of buttons
 function segHTML(name,opts,val){return `<select data-seg="${name}" ${S.canWrite?"":"disabled"}>${opts.map(o=>`<option value="${esc(o)}" ${o===val?"selected":""}>${esc(OPT_LABEL[o]??o)}</option>`).join("")}</select>`}
 const swHTML=(id,label,on,sub)=>`<label class="sw-row" for="${id}"><span>${label}${sub?`<small>${sub}</small>`:""}</span><input type="checkbox" class="sw" id="${id}" ${on?"checked":""} ${S.canWrite?"":"disabled"}></label>`;
@@ -1240,10 +1387,11 @@ function setReadOnly(){S.canWrite=false;$("fab").hidden=true;$("budget-btn").hid
 (function(){
   const check=async()=>{
     try{
+      if(!$("sheet").hidden) return;
       if(Date.now()-(+sessionStorage.getItem("jk-upd")||0)<60000) return;
       const r=await fetch(location.pathname+location.search,{cache:"reload"}); // 네트워크에서 새로 받아 캐시도 갈아끼워요
       const lm=Date.parse(r.headers.get("last-modified")||""), cur=Date.parse(document.lastModified);
-      if(lm&&cur&&lm-cur>2000){sessionStorage.setItem("jk-upd",Date.now());location.reload()}
+      if(lm&&cur&&lm-cur>2000&&$("sheet").hidden){sessionStorage.setItem("jk-upd",Date.now());location.reload()}
     }catch(e){}
   };
   if(location.protocol==="https:"){check();document.addEventListener("visibilitychange",()=>{if(!document.hidden) check()})}
@@ -1282,7 +1430,8 @@ function setReadOnly(){S.canWrite=false;$("fab").hidden=true;$("budget-btn").hid
   db.collection("costs").onSnapshot(s=>{S.costs=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.c=true;renderCosts();renderSpends()},()=>showNotice("비용 목록을 불러오지 못했어요. 새로고침해 주세요."));
   if(0) db.collection("halls").onSnapshot(s=>{S.halls=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.h=true;renderHalls()},()=>showNotice("웨딩홀 비교를 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("vendors").onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.vendors=m;S.loaded.v=true;renderVendors()},()=>showNotice("업체 목록을 불러오지 못했어요. 새로고침해 주세요."));
-  db.collection("notes").onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.n=true;renderNotes()},()=>showNotice("메모를 불러오지 못했어요. 새로고침해 주세요."));
+  db.collection("notes").onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.n=true;S.notesLive=!s.metadata?.fromCache;renderNotes();sweepTrash()},()=>showNotice("메모를 불러오지 못했어요. 새로고침해 주세요."));
+  db.collection("trash").onSnapshot(s=>{S.trash=s.docs.map(d=>({id:d.id,...d.data()}));sweepTrash()},()=>{});
   db.collection("events").onSnapshot(s=>{S.events=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.e=true;renderDday();if(!$("sheet").hidden&&$("cal-body")) renderCal()},()=>showNotice("일정을 불러오지 못했어요. 새로고침해 주세요."));
   db.collection("spends").onSnapshot(s=>{S.spends=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded.s=true;renderSpends();renderCosts()},()=>showNotice("지출 목록을 불러오지 못했어요. 새로고침해 주세요."));
   db.doc("meta/picks").onSnapshot(s=>{S.picks=s.exists?{...s.data()}:{};renderVendors()});
@@ -1307,7 +1456,7 @@ const FIREBASE_CONFIG = {
 };
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, addDoc, getDocs, writeBatch }
+import { getFirestore, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, addDoc, getDoc, getDocs, writeBatch, Bytes }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $g=id=>document.getElementById(id);
@@ -1337,6 +1486,7 @@ if(FIREBASE_CONFIG.apiKey.includes("여기에")){
   const docRef=p=>{
     const r=doc(fs,base+p);
     return {id:r.id,path:p,
+      get:()=>getDoc(r).then(wrapDoc).catch(e=>{throw mapErr(e)}),
       set:d=>setDoc(r,d).catch(e=>{throw mapErr(e)}),
       update:d=>updateDoc(r,flat(d)).catch(e=>{throw mapErr(e)}),
       delete:()=>deleteDoc(r).catch(e=>{throw mapErr(e)}),
@@ -1349,7 +1499,7 @@ if(FIREBASE_CONFIG.apiKey.includes("여기에")){
       add:async d=>{const r=await addDoc(c,d).catch(e=>{throw mapErr(e)});return docRef(p+"/"+r.id)},
       onSnapshot:(next,err)=>onSnapshot(c,s=>next({docs:s.docs.map(wrapDoc),size:s.size,empty:s.empty,metadata:s.metadata}),e=>err&&err(mapErr(e)))};
   };
-  window.__resolveDb(Object.freeze({doc:docRef,collection:colRef}));
+  window.__resolveDb(Object.freeze({doc:docRef,collection:colRef,bytes:u=>Bytes.fromUint8Array(u),unbytes:b=>b.toUint8Array()}));
 
   /* share link button */
   const h=document.querySelector("header"); if(h){
