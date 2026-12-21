@@ -133,6 +133,30 @@ h1 .en{font-weight:500;color:var(--accent);letter-spacing:-.2px;margin-left:6px}
 .tx-ok{color:var(--st-ok)} .tx-due{color:var(--st-due)}
 .pbar{height:4px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}
 .pbar i{display:block;height:100%;background:var(--st-mid)}
+:root{--m-yellow:#fff3bf;--m-yellow-l:#ecd98a;--m-peach:#ffe3d1;--m-peach-l:#f0c3a6;--m-pink:#fde0e8;--m-pink-l:#efbccb;--m-green:#dff1dc;--m-green-l:#b5d8b0;--m-blue:#dbecfa;--m-blue-l:#aecde6;--m-purple:#e9e2f8;--m-purple-l:#c9bbe8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--m-yellow:#3d3514;--m-yellow-l:#6a5c22;--m-peach:#432b1e;--m-peach-l:#704832;--m-pink:#432530;--m-pink-l:#703f50;--m-green:#20371f;--m-green-l:#3a5f38;--m-blue:#1b3244;--m-blue-l:#325873;--m-purple:#30284a;--m-purple-l:#52457c}}
+:root[data-theme="dark"]{--m-yellow:#3d3514;--m-yellow-l:#6a5c22;--m-peach:#432b1e;--m-peach-l:#704832;--m-pink:#432530;--m-pink-l:#703f50;--m-green:#20371f;--m-green-l:#3a5f38;--m-blue:#1b3244;--m-blue-l:#325873;--m-purple:#30284a;--m-purple-l:#52457c}
+.mc-yellow{--mb:var(--m-yellow);--ml:var(--m-yellow-l)}
+.mc-peach{--mb:var(--m-peach);--ml:var(--m-peach-l)}
+.mc-pink{--mb:var(--m-pink);--ml:var(--m-pink-l)}
+.mc-green{--mb:var(--m-green);--ml:var(--m-green-l)}
+.mc-blue{--mb:var(--m-blue);--ml:var(--m-blue-l)}
+.mc-purple{--mb:var(--m-purple);--ml:var(--m-purple-l)}
+.memo[class*="mc-"]{background:var(--mb);border-color:var(--ml)}
+.memo[class*="mc-"] .memo-m,.mview[class*="mc-"] .memo-m{color:var(--ink)}
+.memo[class*="mc-"] .who,.mview[class*="mc-"] .who{background:var(--surface);color:var(--ink)}
+.memo.pin[class*="mc-"]{border-color:var(--accent)}
+.mhead{position:sticky;top:-8px;z-index:1;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:6px 0 10px}
+.mhead h3{margin:0}
+.medit{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 18px;font-weight:700;font-size:14.5px}
+.mview{border:1px solid var(--ml,var(--line));background:var(--mb,var(--bg));border-radius:14px;padding:16px;min-height:150px;margin-bottom:12px}
+.mview .mt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.65}
+.mview .mt a{color:inherit;text-decoration:underline}
+.mview .memo-m{margin-top:16px}
+.sws{display:flex;gap:4px;flex-wrap:wrap}
+.sws button{width:44px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center}
+.sws i{width:32px;height:32px;border-radius:10px;background:var(--mb,var(--surface));border:1.5px solid var(--ml,var(--line))}
+.sws button[aria-checked="true"] i{outline:2.5px solid var(--ink);outline-offset:2px}
 .brk{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums}
 .brk th,.brk td{padding:7px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .brk th:first-child,.brk td:first-child{text-align:left;white-space:normal}
@@ -836,32 +860,48 @@ $("b-filters").addEventListener("click",e=>{
 /* ---------- 메모 ---------- */
 S.notes=[]; S.loaded.n=false;
 const fmtStamp=ms=>{const d=new Date(ms||0);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+const MCOL=[["","기본"],["yellow","노랑"],["peach","살구"],["pink","분홍"],["green","초록"],["blue","하늘"],["purple","보라"]];
+const mcls=m=>m.color&&MCOL.some(c=>c[0]===m.color)?" mc-"+m.color:"";
 function renderNotes(){
   if(!S.loaded.n) return;
   const box=$("m-list");
   if(!S.notes.length){box.innerHTML=`<div class="empty">아직 메모가 없어요.${S.canWrite?"<br>아래 <b>+ 메모 추가</b>로 적어보세요.":""}</div>`;return}
   const list=[...S.notes].sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0)||(b.updatedAt||0)-(a.updatedAt||0));
-  box.innerHTML=list.map(m=>`<button class="memo${m.pinned?" pin":""}" type="button" data-memo="${esc(m.id)}"><div class="memo-t">${esc(m.text)}</div><div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></button>`).join("");
+  box.innerHTML=list.map(m=>`<button class="memo${m.pinned?" pin":""}${mcls(m)}" type="button" data-memo="${esc(m.id)}"><div class="memo-t">${esc(m.text)}</div><div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></button>`).join("");
 }
+// 메모를 누르면 읽기 화면부터 떠요. 고치기와 삭제는 수정 버튼을 눌러야만 나와요
+function noteView(m){
+  const text=esc(m.text).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+  openSheet(`<div class="mhead"><h3>메모</h3>${S.canWrite?'<button class="medit" data-sheet="save" type="button">수정</button>':""}</div>
+    <div class="mview${mcls(m)}"><div class="mt">${text}</div><div class="memo-m">${m.pinned?"<b>고정</b>":""}<span class="who">${esc(m.who||"")}</span><span>${fmtStamp(m.updatedAt)}</span></div></div>
+    <div class="actions"><button class="btn ghost" data-sheet="cancel" type="button">닫기</button></div>`,
+  async()=>{const now=S.notes.find(x=>x.id===m.id); if(now) noteSheet(now); else closeSheet()});
+}
+const memoDirty=()=>{const t=$("f-memo"); return !!t&&t.value!==t.defaultValue};
+$("sheet-in").addEventListener("click",e=>{
+  const b=e.target.closest("[data-mc]"); if(!b) return;
+  for(const x of b.parentElement.children) x.setAttribute("aria-checked",String(x===b));
+});
 function noteSheet(m){
-  const isNew=!m; m=m||{text:"",who:"혜경",pinned:false};
-  openSheet(`<h3>${isNew?"메모 추가":"메모"}</h3>
+  const isNew=!m; m=m||{text:"",who:"혜경",pinned:false,color:""};
+  openSheet(`<h3>${isNew?"메모 추가":"메모 수정"}</h3>
     <div class="field"><label>누가 썼어요?</label>${segHTML("mwho",["혜경","병재"],m.who||"혜경")}</div>
     <div class="field"><label for="f-memo">내용</label><textarea id="f-memo" rows="8" placeholder="예: 스튜디오 주차 2대 가능, 촬영 전날 베일 다리기" ${S.canWrite?"":"readonly"}>${esc(m.text)}</textarea></div>
+    <div class="field"><label>색</label><div class="sws" role="radiogroup" aria-label="메모 색">${MCOL.map(([k,t])=>`<button type="button" role="radio" data-mc="${k}" aria-label="${t}" aria-checked="${k===(m.color||"")}"><i class="${k?"mc-"+k:""}"></i></button>`).join("")}</div></div>
     ${swHTML("f-pin","맨 위에 고정",m.pinned)}
     <div class="actions">${!isNew&&S.canWrite?'<button class="btn danger" data-sheet="del" type="button">삭제</button>':""}<button class="btn ghost" data-sheet="cancel" type="button">${S.canWrite?"취소":"닫기"}</button>${S.canWrite?'<button class="btn primary" data-sheet="save" type="button">저장</button>':""}</div>`,
   async mode=>{
     try{
       if(mode==="delete"){closeSheet();await deleteWithUndo("notes",m.id,m.text.split("\n")[0].slice(0,20));return}
       const text=$("f-memo").value.trim(); if(!text){sheetErr("내용을 적어주세요");return}
-      const body={text,who:segVal("mwho")||"혜경",pinned:$("f-pin").checked,updatedAt:Date.now()};
+      const body={text,who:segVal("mwho")||"혜경",pinned:$("f-pin").checked,color:$("sheet-in").querySelector('[data-mc][aria-checked="true"]')?.dataset.mc||"",updatedAt:Date.now()};
       if(isNew) await S.db.collection("notes").add(body); else await S.db.doc("notes/"+m.id).set(body);
-      closeSheet();
+      closeSheet(); if(!isNew) noteView({id:m.id,...body});
     }catch(err){sheetErr(writeMsg(err))}
   });
   if(isNew) setTimeout(()=>$("f-memo")?.focus(),50);
 }
-$("m-list").addEventListener("click",e=>{const b=e.target.closest("[data-memo]"); if(b&&S.db) noteSheet(S.notes.find(x=>x.id===b.dataset.memo))});
+$("m-list").addEventListener("click",e=>{const b=e.target.closest("[data-memo]"); if(b&&S.db) noteView(S.notes.find(x=>x.id===b.dataset.memo))});
 
 /* ---------- D-day + 달력 ---------- */
 S.events=[]; S.loaded.e=false;
@@ -1025,8 +1065,9 @@ function openSheet(html,onSave){
   const f=$("sheet-in").querySelector("input:not(#v-note)");if(f&&!f.value) setTimeout(()=>f.focus(),50);
 }
 function closeSheet(){$("scrim").hidden=true;$("sheet").hidden=true;document.body.classList.remove("lock");$("sheet-in").innerHTML="";sheetSave=null}
-$("scrim").addEventListener("click",closeSheet);
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("sheet").hidden) closeSheet()});
+// 메모를 고치던 중에 바깥을 잘못 눌러도 쓰던 내용이 날아가지 않게 해요
+$("scrim").addEventListener("click",()=>{if(!memoDirty()) closeSheet()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("sheet").hidden&&!memoDirty()) closeSheet()});
 // choices are a native dropdown (iOS shows a scroll wheel) instead of a row of buttons
 function segHTML(name,opts,val){return `<select data-seg="${name}" ${S.canWrite?"":"disabled"}>${opts.map(o=>`<option value="${esc(o)}" ${o===val?"selected":""}>${esc(OPT_LABEL[o]??o)}</option>`).join("")}</select>`}
 const swHTML=(id,label,on,sub)=>`<label class="sw-row" for="${id}"><span>${label}${sub?`<small>${sub}</small>`:""}</span><input type="checkbox" class="sw" id="${id}" ${on?"checked":""} ${S.canWrite?"":"disabled"}></label>`;
